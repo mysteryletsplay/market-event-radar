@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Event Radar</title>
+<style>
+:root {
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --series: #257de0; --pivot: #8a8a8a;
+  --good: #0aac23; --good-ink: #006c10; --critical: #dc3c3d; --critical-ink: #b42323;
+  --warning: #fbb315; --neutral-bg: #efefef;
+  --buy-fill: rgba(10,172,35,.16); --res-fill: rgba(220,60,61,.14);
+}
+:root[data-theme="dark"] {
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --series: #338ced; --pivot: #8a8a8a;
+  --good: #0aac23; --good-ink: #53c556; --critical: #dc3c3d; --critical-ink: #f07a7a;
+  --warning: #fbb315; --neutral-bg: #2a2a2a;
+  --buy-fill: rgba(10,172,35,.22); --res-fill: rgba(220,60,61,.22);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--surface);
+  border-bottom: 1px solid var(--grid); padding: 10px 20px; display: flex; gap: 16px;
+  align-items: center; flex-wrap: wrap; }
+header.top h1 { font-size: 18px; margin: 0; }
+header.top nav { display: flex; gap: 14px; flex-wrap: wrap; flex: 1; }
+header.top nav a { color: var(--ink-2); text-decoration: none; font-size: 14px; }
+header.top nav a:hover { color: var(--ink); }
+main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 60px; }
+section { margin-top: 28px; }
+h2 { font-size: 20px; margin: 0 0 10px; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+.muted { color: var(--ink-2); } .small { font-size: 13px; }
+.disclaimer { background: var(--surface); border: 1px solid var(--warning); border-left-width: 5px;
+  border-radius: 6px; padding: 10px 14px; margin-top: 14px; }
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px;
+  padding: 14px 16px; margin-bottom: 14px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.tile .value { font-size: 30px; font-weight: 650; line-height: 1.2; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 600; font-size: 13px; white-space: nowrap; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.up { color: var(--good-ink); } .down { color: var(--critical-ink); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+  background: var(--neutral-bg); color: var(--ink); white-space: nowrap; }
+.badge.ok { border: 1px solid var(--good); } .badge.fail { border: 1px solid var(--critical); }
+.badge.long { border: 1px solid var(--good); } .badge.short { border: 1px solid var(--critical); }
+.badge.markt { border: 1px solid var(--series); } .badge.neu { border: 1px solid var(--warning); }
+.bar { position: relative; background: var(--neutral-bg); border-radius: 4px; height: 8px; min-width: 70px; }
+.bar > span { position: absolute; inset: 0 auto 0 0; background: var(--series); border-radius: 4px; }
+.chartbox { position: relative; height: 340px; margin-top: 8px; }
+.chartbox.sm { height: 180px; }
+.tabs { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+.tabs button, .theme { background: var(--surface); color: var(--ink); border: 0; padding: 4px 12px;
+  cursor: pointer; font: inherit; font-size: 13px; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.theme { border: 1px solid var(--axis); border-radius: 6px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+.cols { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.pair { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.price { font-size: 22px; font-weight: 650; }
+details { margin-top: 8px; } summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+ul.plain { margin: 4px 0; padding-left: 18px; }
+footer { color: var(--ink-2); font-size: 13px; margin-top: 40px; }
+</style>
+<script>
+  (function () {
+    var saved = localStorage.getItem("radar-theme");
+    var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+</head>
+<body>
+<header class="top">
+  <h1>Market Event Radar</h1>
+  <nav>
+    <a href="#termine">Nächste Termine</a><a href="#szenarien">Szenarien</a>
+    <a href="#marktlage">Marktlage</a><a href="#zonen">Instrumente &amp; Zonen</a>
+    <a href="#krypto">Krypto-Zonen</a><a href="#letzte">Letzte Termine</a>
+  </nav>
+  <span class="muted small">Stand {{ generated }} ({{ timezone }})</span>
+  <button class="theme" id="theme-toggle" type="button">Hell / Dunkel</button>
+</header>
+<main>
+
+<div class="disclaimer">{{ disclaimer }}
+  Alle Wahrscheinlichkeiten sind als <span class="badge markt">Markt</span> (aus Markt-Pricing)
+  oder <span class="badge">Schätzung</span> gekennzeichnet.</div>
+
+<p class="small muted">Datenquellen:
+{% for s in calendar_status %}
+  <span class="badge {{ 'ok' if s.ok else 'fail' }}">{{ s.name }}: {{ 'ok, ' ~ s.count ~ ' Termine' if s.ok else 'AUSGEFALLEN – ' ~ s.error }}</span>
+{% else %}<span class="badge">Kalender: noch nicht geladen</span>{% endfor %}
+{% if price_errors %}
+  {% for symbol, error in price_errors.items() %}<span class="badge fail">Kurse {{ symbol }}: ausgefallen</span> {% endfor %}
+{% else %}<span class="badge ok">Kurse (Yahoo Finance): ok</span>{% endif %}
+{% if not ai_enabled %}<span class="badge">KI: deaktiviert</span>
+{% elif ai_status.errors %}<span class="badge fail">KI: {{ ai_status.errors.values() | list | first }}</span>
+{% elif ai_status %}<span class="badge ok">KI: ok ({{ '%.2f' | format(ai_status.cost_today_usd or 0) }} $ heute)</span>{% endif %}
+</p>
+
+<section id="termine">
+<h2>Nächste Termine</h2>
+<div class="card scroll">
+{% if upcoming %}
+<table>
+<thead><tr><th>Datum</th><th>Uhrzeit</th><th>Termin</th><th>Erwartung (Konsens)</th><th>Vorwert</th><th>Quelle</th><th>Notizen</th></tr></thead>
+<tbody>
+{% for row in upcoming %}
+<tr>
+  <td>{{ row.when.date }}</td><td class="n">{{ row.when.time }}</td>
+  <td><strong>{{ row.label }}</strong><br><span class="muted small">{{ row.event.title }} · {{ row.event.currency }}</span>
+    {% if row.event.details | length > 1 %}
+    <details><summary>Einzelwerte</summary><ul class="plain small">
+      {% for d in row.event.details %}<li>{{ d.name }}: Konsens {{ d.forecast or '–' }}, Vorwert {{ d.previous or '–' }}</li>{% endfor %}
+    </ul></details>{% endif %}
+  </td>
+  <td>{{ row.event.forecast or '–' }}</td><td>{{ row.event.previous or '–' }}</td>
+  <td><span class="badge">{{ row.event.source }}</span></td>
+  <td class="small muted">{{ row.event.notes }}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="muted">Keine Termine in den nächsten 21 Tagen gespeichert. <code>radar update</code> ausführen.</p>{% endif %}
+</div>
+<p class="small muted">Uhrzeiten in {{ timezone }}.</p>
+</section>
+
+<section id="szenarien">
+<h2>Szenarien</h2>
+{% for row in scenario_events %}
+{% set sc = row.scenarios %}
+<div class="card">
+  <div class="head"><h3>{{ row.label }} – {{ row.when.date }}, {{ row.when.time }}</h3>
+    <span class="small muted">erstellt {{ sc.created_at[:16] | replace('T', ' ') }} · {{ sc.model }}
+      · {{ 'mit Websuche' if sc.web_search_used else 'ohne Websuche' }}</span></div>
+  <p>{{ sc.antwort.zusammenfassung }}</p>
+  <div class="scroll"><table>
+  <thead><tr><th>Wenn …</th><th class="n">Wahrscheinlichkeit</th><th>Quelle</th><th>Markt eher …</th><th>Tendenz</th><th>Instrumente</th><th>Begründung</th></tr></thead>
+  <tbody>
+  {% for s in sc.antwort.szenarien %}
+  <tr>
+    <td>{{ s.ergebnis_beschreibung }}</td>
+    <td class="n">{{ s.wahrscheinlichkeit_prozent | num(0) }} %<div class="bar"><span style="width: {{ [s.wahrscheinlichkeit_prozent, 100] | min }}%"></span></div></td>
+    <td><span class="badge {{ 'markt' if s.quelle == 'markt' }}">{{ 'Markt' if s.quelle == 'markt' else 'Schätzung' }}</span></td>
+    <td>{{ s.erwartete_reaktion }}</td>
+    <td><span class="badge {{ s.tendenz }}">{{ '▲ ' if s.tendenz == 'long' else '▼ ' if s.tendenz == 'short' else '● ' }}{{ tendenz_label[s.tendenz] }}</span></td>
+    <td class="small">{{ s.betroffene_instrumente | join(', ') }}</td>
+    <td class="small muted">{{ s.begruendung }}</td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+  <p class="small muted">{{ sc.antwort.quellen_hinweis }} – Szenarien zur Orientierung, keine Prognose.</p>
+</div>
+{% else %}
+<div class="card muted">Noch keine Szenarien vorhanden.
+  {% if not ai_enabled %}Die KI ist in config.yaml deaktiviert.
+  {% elif ai_status.errors %}Grund: {{ ai_status.errors.values() | list | first }}.
+  {% else %}Sie werden bei <code>radar update</code> für Termine der nächsten 7 Tage erzeugt (ANTHROPIC_API_KEY nötig).{% endif %}
+</div>
+{% endfor %}
+</section>
+
+<section id="marktlage">
+<h2>Marktlage (VIX, erwartete Bewegung)</h2>
+{% if market.vix %}
+<div class="grid">
+  <div class="card tile"><div class="label">VIX ({{ market.vix.date }})</div>
+    <div class="value">{{ market.vix.value | num(2) }}</div>
+    <div class="small muted">{{ market.vix.change_1d | pct }} zum Vortag · {{ market.vix.level }}</div></div>
+  <div class="card tile"><div class="label">Erwartete Tagesbewegung S&amp;P 500 (VIX / 16)</div>
+    <div class="value">± {{ market.vix.move_day | pct(2, false) }}</div>
+    <div class="small muted">1 Standardabweichung, Faustregel</div></div>
+  <div class="card tile"><div class="label">Erwartete Wochenbewegung (5 Handelstage)</div>
+    <div class="value">± {{ market.vix.move_week | pct(2, false) }}</div>
+    <div class="small muted">VIX / √252 × √5</div></div>
+</div>
+<div class="card"><h3>VIX, letzte 120 Handelstage</h3>
+  <div class="chartbox sm"><canvas id="vix-chart" role="img" aria-label="VIX-Verlauf"></canvas></div></div>
+{% else %}<div class="card muted">Keine VIX-Daten gespeichert.</div>{% endif %}
+<div class="card scroll">
+<table>
+<thead><tr><th>Instrument</th><th class="n">Kurs</th><th class="n">1 Tag</th><th class="n">5 Tage</th><th class="n">ATR(14)</th><th class="n">ATR in %</th><th class="n">± laut VIX/16</th><th>Stand</th></tr></thead>
+<tbody>
+{% for r in market.rows %}
+<tr><td>{{ r.name }} <span class="muted small">{{ r.symbol }}</span></td>
+  <td class="n">{{ r.price | num }}</td>
+  <td class="n {{ r.change_1d | sign }}">{{ r.change_1d | pct }}</td>
+  <td class="n {{ r.change_5d | sign }}">{{ r.change_5d | pct }}</td>
+  <td class="n">{{ r.atr | num }}</td><td class="n">{{ r.atr_pct | pct(1, false) }}</td>
+  <td class="n">{{ r.vix_move_abs | num }}</td><td class="small muted">{{ r.date }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+
+{% for b in backtests %}
+<div class="card scroll">
+<details {{ 'open' if loop.first }}><summary style="font-size: 16px; font-weight: 600; color: var(--ink)">Historische Reaktion: {{ b.label }} ({{ b.n_events }} Termine, {{ b.lookback_years }} Jahre)</summary>
+<table>
+<thead><tr><th>Instrument</th><th class="n">n</th><th class="n">Tagesspanne Median</th><th class="n">Tagesspanne Max</th><th class="n">Schluss ± Median</th><th class="n">Schluss ± Max</th><th class="n">Anteil Plus-Tage</th><th class="n">Normale Spanne</th><th class="n">Faktor</th></tr></thead>
+<tbody>
+{% for r in b.rows if r.n %}
+<tr><td>{{ r.name }}{% if r.next_day %} <span class="badge">Folgetag</span>{% endif %}</td><td class="n">{{ r.n }}</td>
+  <td class="n">{{ r.median_range_pct | pct(1, false) }}</td><td class="n">{{ r.max_range_pct | pct(1, false) }}</td>
+  <td class="n">{{ r.median_abs_change_pct | pct(1, false) }}</td><td class="n">{{ r.max_abs_change_pct | pct(1, false) }}</td>
+  <td class="n">{{ r.up_share_pct | pct(0, false) }}</td><td class="n">{{ r.normal_median_range_pct | pct(1, false) }}</td>
+  <td class="n">{{ r.range_ratio | num(2) }}×</td></tr>
+{% endfor %}
+</tbody></table>
+<p class="small muted">Spanne = (Hoch − Tief) / Vortagesschluss. „Folgetag“: Der Entscheid fällt nach Xetra-Schluss.
+  „Normale Spanne“ = Median aller Tage ohne diesen Termin. Vergangene Reaktionen sind keine Prognose.</p>
+</details>
+</div>
+{% endfor %}
+</section>
+
+{% macro zone_table(zones, report, title) %}
+{% if zones %}
+<h4 style="margin: 12px 0 4px">{{ title }}</h4>
+<div class="scroll"><table>
+<thead><tr><th>Zone</th><th class="n">Bereich {{ report.currency }}</th>{% if report.other_currency %}<th class="n">Mitte {{ report.other_currency }}</th>{% endif %}<th class="n">Score</th><th class="n">Abstand</th>{% if report.position_units %}<th class="n">Positionswert</th>{% endif %}<th>Beteiligte Level</th></tr></thead>
+<tbody>
+{% for z in zones %}
+<tr><td><strong>{{ z.label }}</strong>{% if z.change and z.change != 'unverändert' %} <span class="badge neu">{{ z.change }}</span>{% endif %}</td>
+  <td class="n">{{ z.low | num }} – {{ z.high | num }}</td>
+  {% if report.other_currency %}<td class="n">{{ z.mid_other | num }}</td>{% endif %}
+  <td class="n">{{ z.score | num(1) }} <span class="muted small">{{ z.strength }}</span></td>
+  <td class="n">{{ z.distance_pct | pct }}</td>
+  {% if report.position_units %}<td class="n">{{ z.position_value | num }}</td>{% endif %}
+  <td class="small muted">{{ z.levels | sort(attribute='weight', reverse=true) | map(attribute='name') | join(' + ') }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endmacro %}
+
+{% macro elliott_block(report) %}
+{% for tf, res in report.elliott.items() %}
+<details {{ 'open' if loop.first }}><summary>Elliott {{ tf_label[tf] }}chart (ZigZag {{ res.zigzag_pct | num(0) }} %)</summary>
+  {% for c in res.counts %}
+  <p class="small" style="margin: 6px 0 2px"><strong>{{ 'Hauptszenario' if loop.first else 'Alternative ' ~ loop.index0 }}:</strong>
+    {{ c.summary }} <span class="badge">Score {{ c.score }} · {{ c.quality }}{{ ' · log' if c.log_scale }}</span><br>
+    <span class="muted">Invalidierung {{ c.invalidation | num }} – {{ c.invalidation_note }}.
+    {% if c.targets %}Ziele: {% for t in c.targets %}{{ t.name }} = {{ t.price | num }}{{ ' (erreicht)' if t.reached }}{{ '; ' if not loop.last }}{% endfor %}.{% endif %}
+    {% if c.time_windows %}Zeitmarken: {% for w in c.time_windows %}{{ w.ratio | num(3) }}× → {{ w.date }}{{ ', ' if not loop.last }}{% endfor %} ({{ c.time_windows[0].reference }}).{% endif %}</span></p>
+  {% else %}<p class="small muted">Keine regelkonforme Zählung.</p>{% endfor %}
+</details>
+{% endfor %}
+{% endmacro %}
+
+{% macro levels_block(report) %}
+<details><summary>Historische Hochs &amp; Tiefs ({{ report.levels | length }} Niveaus)</summary>
+<div class="scroll"><table>
+<thead><tr><th>Niveau</th><th>Datum</th><th class="n">Kurs (Hoch/Tief)</th><th class="n">Schlusskurs-Basis</th><th class="n">Abstand</th></tr></thead>
+<tbody>{% for lv in report.levels %}
+<tr><td>{{ lv.name }}</td><td class="small muted">{{ lv.date or '' }}</td><td class="n">{{ lv.price | num }}</td>
+  <td class="n">{{ lv.close_price | num if lv.close_price else '' }}</td><td class="n">{{ lv.distance_pct | pct }}</td></tr>
+{% endfor %}</tbody></table></div></details>
+{% endmacro %}
+
+{% macro chart_block(report) %}
+<div class="head" style="margin-top: 8px">
+  <div class="tabs" role="group" aria-label="Zeitebene">
+    <button type="button" data-chart="{{ report.symbol }}" data-tf="daily" aria-pressed="true">Tage</button>
+    <button type="button" data-chart="{{ report.symbol }}" data-tf="weekly" aria-pressed="false">Wochen</button>
+  </div>
+</div>
+<div class="chartbox"><canvas data-symbol="{{ report.symbol }}" role="img" aria-label="Chart {{ report.name }} mit Zonen"></canvas></div>
+<div class="legend">
+  <span><i style="background: var(--buy-fill); border: 1px solid var(--good)"></i>{{ 'Kaufzone' if report.kind == 'crypto' else 'Unterstützung' }}</span>
+  <span><i style="background: var(--res-fill); border: 1px solid var(--critical)"></i>{{ 'Zielzone / Widerstand' }}</span>
+  <span><i style="height: 0; border-top: 2px dashed var(--axis)"></i>Historisches Niveau</span>
+  <span><i style="height: 0; border-top: 2px dotted var(--series)"></i>Fibonacci-Ziel</span>
+  <span>0–5 / A–C = Wellenbeschriftung (Hauptszenario)</span>
+</div>
+{% endmacro %}
+
+<section id="zonen">
+<h2>Instrumente &amp; Zonen</h2>
+<p class="small muted">Szenarien mit Invalidierung, keine Prognosen. Zonen werden täglich nach Tagesschluss neu berechnet; Änderungen zum Vortag sind markiert.</p>
+{% for r in others %}
+<div class="card">
+  <div class="head"><h3>{{ r.name }} <span class="muted small">{{ r.symbol }}</span></h3>
+    <span><span class="price">{{ r.price | num }}</span> <span class="muted small">{{ r.currency }}</span>
+      <span class="{{ r.change_1d_pct | sign }}">{{ r.change_1d_pct | pct }}</span>
+      <span class="muted small">· 5 Tage {{ r.change_7d_pct | pct }} · ATR {{ r.atr_pct | pct(1, false) }}</span></span></div>
+  <div class="cols">
+    <div>{{ chart_block(r) }}</div>
+    <div>
+      <p class="small">{{ r.reading }}</p>
+      {% if r.trade_plan %}{% set p = r.trade_plan %}
+      <p><span class="badge {{ p.bias }}">{{ '▲ ' if p.bias == 'long' else '▼ ' if p.bias == 'short' else '● ' }}Tendenz: {{ tendenz_label[p.bias] }}</span>
+        <span class="small muted">{{ p.reason }}</span></p>
+      <ul class="plain small">
+        <li>{{ p.context }}</li>
+        <li>{{ p.zone_name }}: {{ p.zone_low | num }} – {{ p.zone_high | num }}</li>
+        <li>Long: {{ p.long_trigger }} · Stop {{ p.stop_long | num }}</li>
+        <li>Short: {{ p.short_trigger }} · Stop {{ p.stop_short | num }}</li>
+      </ul>{% endif %}
+      <div class="pair"><div>{{ zone_table(r.target_zones, r, 'Widerstandszonen') }}</div>
+        <div>{{ zone_table(r.buy_zones, r, 'Unterstützungszonen') }}</div></div>
+      {{ elliott_block(r) }}
+      {{ levels_block(r) }}
+    </div>
+  </div>
+</div>
+{% else %}<div class="card muted">Noch keine Zonen berechnet. <code>radar update</code> ausführen.</div>{% endfor %}
+</section>
+
+<section id="krypto">
+<h2>Krypto-Zonen</h2>
+{% if overview %}
+<div class="card scroll">
+<h3>Übersicht, sortiert nach Abstand zur nächsten Kaufzone</h3>
+<table>
+<thead><tr><th>Coin</th><th class="n">Kurs EUR</th><th class="n">24 h</th><th class="n">7 Tage</th><th class="n">Abstand nächste Kaufzone</th><th class="n">Nächste Kaufzone</th><th class="n">Score</th><th class="n">Korr. BTC 30 T</th><th class="n">Korr. BTC 90 T</th><th>Lesart</th></tr></thead>
+<tbody>
+{% for r in overview %}
+{% set z = r.buy_zones[0] if r.buy_zones else none %}
+<tr><td><a href="#coin-{{ r.symbol }}" style="color: inherit"><strong>{{ r.name }}</strong></a></td>
+  <td class="n">{{ r.price | num }}</td>
+  <td class="n {{ r.change_1d_pct | sign }}">{{ r.change_1d_pct | pct }}</td>
+  <td class="n {{ r.change_7d_pct | sign }}">{{ r.change_7d_pct | pct }}</td>
+  <td class="n">{{ r.nearest_buy_distance_pct | pct }}</td>
+  <td class="n">{% if z %}{{ z.low | num }} – {{ z.high | num }}{% else %}–{% endif %}</td>
+  <td class="n">{{ z.score | num(1) if z else '–' }}</td>
+  <td class="n">{{ r.corr_btc_30 | num(2) }}</td><td class="n">{{ r.corr_btc_90 | num(2) }}</td>
+  <td class="small muted">{{ r.reading }}</td></tr>
+{% endfor %}
+</tbody></table>
+<p class="small muted">Altcoins folgen meist Bitcoin: Eine hohe Korrelation heißt, dass die BTC-Zonen auch für den Coin entscheidend sind.</p>
+</div>
+{% endif %}
+{% for r in cryptos %}
+<div class="card" id="coin-{{ r.symbol }}">
+  <div class="head"><h3>{{ r.name }} <span class="muted small">{{ r.symbol }}</span></h3>
+    <span><span class="price">{{ r.price | num }}</span> <span class="muted small">{{ r.currency }}{% if r.price_other %} · {{ r.price_other | num }} {{ r.other_currency }}{% endif %}</span>
+      <span class="{{ r.change_1d_pct | sign }}">24 h {{ r.change_1d_pct | pct }}</span>
+      <span class="{{ r.change_7d_pct | sign }}">· 7 Tage {{ r.change_7d_pct | pct }}</span></span></div>
+  <p class="small"><strong>Lesart:</strong> {{ r.reading }}
+    {% if r.nearest_buy_distance_pct is not none %} · <strong>Abstand zur nächsten Kaufzone:</strong> {{ r.nearest_buy_distance_pct | pct }}{% endif %}
+    {% if r.corr_btc_30 is not none %} · Korrelation zu BTC: {{ r.corr_btc_30 | num(2) }} (30 T), {{ r.corr_btc_90 | num(2) }} (90 T){% endif %}</p>
+  <div class="cols">
+    <div>{{ chart_block(r) }}</div>
+    <div>
+      <div class="pair"><div>{{ zone_table(r.target_zones, r, 'Zielzonen nach oben') }}</div>
+        <div>{{ zone_table(r.buy_zones, r, 'Kaufzonen unter dem Kurs') }}</div></div>
+      <ul class="plain small">
+        {% if r.invalidation %}<li><strong>Invalidierung:</strong> {{ r.invalidation_note }}</li>{% endif %}
+        {% if r.confirmation %}<li><strong>Bestätigung:</strong> {{ r.confirmation_note }} ({{ r.confirmation | num }} {{ r.currency }})</li>{% endif %}
+        {% if r.time_window %}<li><strong>Fibonacci-Zeitfenster:</strong> {{ r.time_window[0] }} bis {{ r.time_window[1] }} <span class="muted">({{ r.time_window_note }})</span></li>{% endif %}
+        {% if r.position_units %}<li><strong>Bestand:</strong> {{ r.position_units | num(4) }} · aktueller Wert {{ (r.position_units * r.price) | num }} {{ r.currency }}</li>{% endif %}
+        <li class="muted">{{ r.entry_hint }}</li>
+      </ul>
+      {{ elliott_block(r) }}
+      {{ levels_block(r) }}
+    </div>
+  </div>
+</div>
+{% else %}<div class="card muted">Noch keine Krypto-Zonen berechnet. <code>radar update</code> ausführen.</div>{% endfor %}
+</section>
+
+<section id="letzte">
+<h2>Letzte Termine: was kam, wie reagierte der Markt</h2>
+{% for row in past %}
+<div class="card">
+  <div class="head"><h3>{{ row.label }} – {{ row.when.date }}, {{ row.when.time }}</h3>
+    <span class="small muted">{{ row.event.title }}</span></div>
+  <p>Ist-Wert: <strong>{{ row.actual or 'noch nicht erfasst' }}</strong> · Erwartung: {{ row.event.forecast or '–' }} · Vorwert: {{ row.event.previous or '–' }}</p>
+  {% if row.reactions %}
+  <div class="scroll"><table>
+  <thead><tr><th>Instrument</th>{% if row.reactions[0].before is defined %}<th class="n">Kurs vorher</th><th class="n">Kurs nachher</th>{% endif %}<th class="n">Veränderung</th></tr></thead>
+  <tbody>{% for x in row.reactions %}
+  <tr><td>{{ x.name }}</td>{% if x.before is defined %}<td class="n">{{ x.before | num }}</td><td class="n">{{ x.after | num }}</td>{% endif %}
+    <td class="n {{ x.change_pct | sign }}">{{ x.change_pct | pct(2) }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted">Basis: {{ row.basis }}.</p>
+  {% endif %}
+  {% if row.ai %}<p><strong>Einordnung:</strong> {{ row.ai.einordnung }}
+    <span class="badge">{{ {'ueber_erwartung': 'über Erwartung', 'unter_erwartung': 'unter Erwartung', 'im_rahmen': 'im Rahmen', 'unklar': 'unklar'}[row.ai.abweichung] }}</span></p>{% endif %}
+</div>
+{% else %}<div class="card muted">Keine Termine in den letzten 21 Tagen gespeichert.</div>{% endfor %}
+</section>
+
+<footer>
+  <p><strong>Not financial advice.</strong> {{ disclaimer }}</p>
+  <p>market-event-radar {{ version }} · Kurse: Yahoo Finance · Termine: Forex Factory und events.yaml · Dieses Tool sendet keine Orders.</p>
+</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+<script id="chart-data" type="application/json">{{ {'charts': charts, 'vix': market.vix_series} | tojson }}</script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("chart-data").textContent);
+  var charts = {};
+  var nf = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 6 });
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // Draws zones, historical levels, Fibonacci targets and wave labels onto a price chart.
+  var overlay = {
+    id: "overlay",
+    beforeDatasetsDraw: function (chart) {
+      var d = chart.options.plugins.overlay.data;
+      if (!d) { return; }
+      var ctx = chart.ctx, area = chart.chartArea, y = chart.scales.y;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(area.left, area.top, area.width, area.height); ctx.clip();
+      ctx.font = "11px system-ui, sans-serif";
+      var used = [];
+      d.zones.forEach(function (z) {
+        var buy = z.role === "buy" || z.role === "support";
+        var top = y.getPixelForValue(z.high), bottom = y.getPixelForValue(z.low);
+        if (bottom < area.top || top > area.bottom) { return; }
+        ctx.fillStyle = css(buy ? "--buy-fill" : "--res-fill");
+        ctx.fillRect(area.left, top, area.width, Math.max(bottom - top, 3));
+        if (used.some(function (u) { return u.align === "zone" && Math.abs(u.py - top) < 13; })) { return; }
+        used.push({ py: top, align: "zone" });
+        ctx.fillStyle = css("--ink"); ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        ctx.fillText(z.label, area.left + 6, top - 2);
+      });
+      function line(price, color, dash, label, align) {
+        var py = y.getPixelForValue(price);
+        if (!(py >= area.top && py <= area.bottom)) { return; }
+        ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash(dash);
+        ctx.beginPath(); ctx.moveTo(area.left, py); ctx.lineTo(area.right, py); ctx.stroke();
+        ctx.setLineDash([]);
+        if (used.some(function (u) { return u.align === align && Math.abs(u.py - py) < 12; })) { return; }
+        used.push({ py: py, align: align });
+        ctx.fillStyle = css("--ink-2"); ctx.textBaseline = "bottom"; ctx.textAlign = align;
+        ctx.fillText(label, align === "right" ? area.right - 6 : area.left + 110, py - 2);
+      }
+      d.levels.forEach(function (l) { line(l.price, css("--axis"), [6, 4], l.name, "right"); });
+      d.fibs.forEach(function (l) { line(l.price, css("--series"), [2, 3], l.name, "left"); });
+      if (d.invalidation) { line(d.invalidation, css("--critical"), [], "Invalidierung", "right"); }
+      if (d.confirmation) { line(d.confirmation, css("--good"), [], "Bestätigung", "right"); }
+      ctx.restore();
+    },
+    afterDatasetsDraw: function (chart) {
+      var meta = chart.getDatasetMeta(1), ds = chart.data.datasets[1];
+      if (!ds || !meta) { return; }
+      var ctx = chart.ctx;
+      ctx.save();
+      ctx.font = "600 12px system-ui, sans-serif"; ctx.fillStyle = css("--ink"); ctx.textAlign = "center";
+      meta.data.forEach(function (point, i) {
+        var raw = ds.data[i];
+        if (!raw || !raw.label) { return; }
+        var prev = ds.data[i - 1] || ds.data[i + 1];
+        var isHigh = prev ? raw.y > prev.y : true;
+        ctx.textBaseline = isHigh ? "bottom" : "top";
+        ctx.fillText(raw.label, point.x, point.y + (isHigh ? -7 : 7));
+      });
+      ctx.restore();
+    }
+  };
+
+  function buildPrice(canvas, tf) {
+    var symbol = canvas.dataset.symbol, d = DATA.charts[symbol];
+    if (!d) { return; }
+    if (charts[symbol]) { charts[symbol].destroy(); }
+    var view = d.views[tf];
+    var dataLo = Math.min.apply(null, view.close), dataHi = Math.max.apply(null, view.close);
+    var lo = dataLo, hi = dataHi;
+    // Widen the axis for nearby zones only; far-away zones stay in the tables.
+    d.zones.forEach(function (z) {
+      if (z.low > dataLo * 0.6) { lo = Math.min(lo, z.low); }
+      if (z.high < dataHi * 1.35) { hi = Math.max(hi, z.high); }
+    });
+    [d.invalidation, d.confirmation].forEach(function (v) {
+      if (v && v > dataLo * 0.6 && v < dataHi * 1.35) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    });
+    charts[symbol] = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: view.labels,
+        datasets: [
+          { label: "Schlusskurs " + d.currency, data: view.close, borderColor: css("--series"),
+            borderWidth: 2, pointRadius: 0, pointHitRadius: 8, tension: 0 },
+          { label: "Pivots (ZigZag)", data: view.pivots, borderColor: css("--pivot"), borderWidth: 1,
+            pointRadius: 4, pointBackgroundColor: css("--surface"), pointBorderColor: css("--pivot"),
+            pointBorderWidth: 2, tension: 0 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { ticks: { color: css("--ink-2"), maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false },
+               border: { color: css("--axis") } },
+          y: { type: d.log ? "logarithmic" : "linear", min: lo * 0.97, max: hi * 1.03,
+               ticks: { color: css("--ink-2"), maxTicksLimit: 8,
+                        callback: function (v) { return nf.format(v); } },
+               grid: { color: css("--grid") }, border: { display: false } }
+        },
+        plugins: {
+          overlay: { data: d },
+          legend: { labels: { color: css("--ink-2"), boxWidth: 14, boxHeight: 2 } },
+          tooltip: { callbacks: { label: function (c) {
+            return c.dataset.label + ": " + nf.format(c.parsed.y) + (c.raw && c.raw.label ? " (Welle " + c.raw.label + ")" : "");
+          } } }
+        }
+      },
+      plugins: [overlay]
+    });
+  }
+
+  function buildVix() {
+    var canvas = document.getElementById("vix-chart");
+    if (!canvas || !DATA.vix) { return; }
+    if (charts.__vix) { charts.__vix.destroy(); }
+    charts.__vix = new Chart(canvas, {
+      type: "line",
+      data: { labels: DATA.vix.labels, datasets: [{ label: "VIX", data: DATA.vix.values,
+        borderColor: css("--series"), borderWidth: 2, pointRadius: 0, pointHitRadius: 8 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { ticks: { color: css("--ink-2"), maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false },
+               border: { color: css("--axis") } },
+          y: { ticks: { color: css("--ink-2"), maxTicksLimit: 5 }, grid: { color: css("--grid") },
+               border: { display: false } }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  function buildAll() {
+    if (typeof Chart === "undefined") { return; }
+    document.querySelectorAll("canvas[data-symbol]").forEach(function (canvas) {
+      var pressed = document.querySelector('button[data-chart="' + canvas.dataset.symbol + '"][aria-pressed="true"]');
+      buildPrice(canvas, pressed ? pressed.dataset.tf : "daily");
+    });
+    buildVix();
+  }
+
+  document.querySelectorAll("button[data-chart]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll('button[data-chart="' + button.dataset.chart + '"]').forEach(function (b) {
+        b.setAttribute("aria-pressed", b === button ? "true" : "false");
+      });
+      var canvas = document.querySelector('canvas[data-symbol="' + button.dataset.chart + '"]');
+      buildPrice(canvas, button.dataset.tf);
+    });
+  });
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("radar-theme", next);
+    buildAll();
+  });
+  buildAll();
+})();
+</script>
+</body>
+</html>

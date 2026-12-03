@@ -84,6 +84,27 @@ def update(
 
 
 @app.command()
+def dashboard(
+    refresh: bool = typer.Option(False, help="Run `radar update` first"),
+    config: Path | None = ConfigOption,
+) -> None:
+    """Render the static dashboard to site/index.html."""
+    from . import pipeline
+    from .dashboard.render import render_dashboard
+    from .data.store import Store
+
+    cfg = _load(config)
+    store = Store(cfg.db_path)
+    if refresh:
+        pipeline.update_data(cfg, store)
+    elif not pipeline.load_zone_reports(cfg, store):
+        pipeline.compute_zones(cfg, store)
+    target = render_dashboard(cfg, store)
+    typer.echo(f"dashboard written to {target}")
+    store.close()
+
+
+@app.command()
 def zones(
     symbol: str = typer.Argument(..., help="Instrument, e.g. BTC-EUR, BTC or GDAXI"),
     intraday: bool = typer.Option(False, help="Also analyse the 1h chart (fetches data)"),

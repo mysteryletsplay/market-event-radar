@@ -57,9 +57,11 @@ def compute_zones(cfg: Config, store: Store, symbols: list[str] | None = None) -
         if symbols and inst.symbol not in symbols:
             continue
         daily = store.load_prices(inst.symbol, "1d")
+        if daily.empty:
+            continue  # the price download failed; already reported in price_status
         try:
-            day = daily.index[-1].date().isoformat() if not daily.empty else ""
-            previous = store.get_zones_before(inst.symbol, day) if day else None
+            day = daily.index[-1].date().isoformat()
+            previous = store.get_zones_before(inst.symbol, day)
             report = analyze_instrument(cfg, inst, daily, fx=fx, btc=btc, previous=previous)
             store.save_zones(inst.symbol, report.date, report.model_dump(mode="json"))
             reports[inst.symbol] = report
