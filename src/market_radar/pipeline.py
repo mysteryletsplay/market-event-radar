@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from .config import Config
 from .data import calendar as cal
@@ -77,6 +78,39 @@ def load_zone_reports(cfg: Config, store: Store) -> dict:
         if payload:
             out[inst.symbol] = ZoneReport.model_validate(payload)
     return out
+
+
+def generate_scenarios(
+    cfg: Config, store: Store, service, *, now: datetime | None = None, days: int = 7
+) -> dict:
+    """Create AI scenarios for upcoming events (at most one generation per event and day)."""
+    from .ai.context import scenario_context
+    from .ai.scenarios import CostLimitReached, ScenarioError
+
+    now = now or datetime.now(UTC)
+    day = now.astimezone(ZoneInfo(cfg.timezone)).date().isoformat()
+    status: dict = {"day": day, "generated": [], "cached": [], "errors": {}}
+    if not cfg.ai.enabled:
+        status["errors"]["ai"] = "disabled in config"
+    else:
+        for event in cal.upcoming(store.events_between(now, now + timedelta(days=days)), now, days):
+            if event.kind in cal.PARENT_KIND or not event.backtest_kind:
+                continue  # press conferences share the decision's scenarios
+            if store.get_scenarios(event.id, day):
+                status["cached"].append(event.id)
+                continue
+            try:
+                service.scenarios_for(event, scenario_context(cfg, store, event), day=day)
+                status["generated"].append(event.id)
+            except CostLimitReached as exc:
+                status["errors"]["cost_limit"] = str(exc)
+                break
+            except ScenarioError as exc:
+                log.error("scenarios for %s failed: %s", event.id, exc)
+                status["errors"][event.id] = str(exc)
+    status["cost_today_usd"] = round(store.ai_cost(day), 4)
+    store.set_meta("ai_status", status)
+    return status
 
 
 def update_data(cfg: Config, store: Store) -> dict:

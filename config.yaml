@@ -75,7 +75,12 @@ ai:
   enabled: true
   model: claude-opus-5-5
   max_tokens: 16000
-  use_web_search: true
+  effort: null                 # low | medium | high | xhigh | max; null = model default
+  use_web_search: true         # market pricing (CME FedWatch, ECB) via the web search tool
+  web_search_tool: web_search_20260209
+  web_search_max_uses: 4
+  price_per_web_search: 0.01
+  refusal_fallback: true       # re-run a declined request on a fallback model (server side)
   daily_cost_limit_usd: 1.00
   # Rough prices per million tokens, used only for the daily cost limit.
   price_input_per_mtok: 4.0

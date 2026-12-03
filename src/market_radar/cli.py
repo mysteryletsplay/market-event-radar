@@ -51,9 +51,13 @@ def status(config: Path | None = ConfigOption) -> None:
 
 
 @app.command()
-def update(config: Path | None = ConfigOption) -> None:
-    """Fetch prices and calendar events and store them in SQLite."""
+def update(
+    ai: bool = typer.Option(True, help="Also generate AI scenarios for upcoming events"),
+    config: Path | None = ConfigOption,
+) -> None:
+    """Fetch prices and events, recompute zones and (optionally) AI scenarios."""
     from . import pipeline
+    from .ai.scenarios import ScenarioService
     from .data.store import Store
 
     cfg = _load(config)
@@ -67,6 +71,15 @@ def update(config: Path | None = ConfigOption) -> None:
     for symbol, error in errors.items():
         typer.secho(f"  {symbol}: {error}", fg=typer.colors.YELLOW)
     typer.echo(f"zones: {result['zones']} instruments analysed")
+    if ai and cfg.ai.enabled:
+        service = ScenarioService(cfg, store, load_secrets(cfg.base_dir))
+        status = pipeline.generate_scenarios(cfg, store, service)
+        typer.echo(
+            f"AI scenarios: {len(status['generated'])} new, {len(status['cached'])} cached, "
+            f"cost today ${status['cost_today_usd']:.2f}"
+        )
+        for key, error in status["errors"].items():
+            typer.secho(f"  {key}: {error}", fg=typer.colors.YELLOW)
     store.close()
 
 

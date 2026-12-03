@@ -60,7 +60,12 @@ class AIConfig(BaseModel):
     enabled: bool = True
     model: str = "claude-opus-5-5"
     max_tokens: int = 16000
+    effort: str | None = None  # low | medium | high | xhigh | max; None = model default
     use_web_search: bool = True
+    web_search_tool: str = "web_search_20260209"
+    web_search_max_uses: int = 4
+    price_per_web_search: float = 0.01
+    refusal_fallback: bool = True  # let the API re-run a declined request on a fallback model
     daily_cost_limit_usd: float = 1.0
     price_input_per_mtok: float = 4.0
     price_output_per_mtok: float = 20.0
