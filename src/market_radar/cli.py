@@ -50,6 +50,25 @@ def status(config: Path | None = ConfigOption) -> None:
     typer.echo(DISCLAIMER_EN)
 
 
+@app.command()
+def update(config: Path | None = ConfigOption) -> None:
+    """Fetch prices and calendar events and store them in SQLite."""
+    from . import pipeline
+    from .data.store import Store
+
+    cfg = _load(config)
+    store = Store(cfg.db_path)
+    result = pipeline.update_data(cfg, store)
+    for status in result["calendar"]:
+        state = f"ok ({status.count} events)" if status.ok else f"FAILED: {status.error}"
+        typer.echo(f"calendar {status.name}: {state}")
+    errors = result["price_errors"]
+    typer.echo(f"prices: {len(cfg.instruments) - len(errors)}/{len(cfg.instruments)} ok")
+    for symbol, error in errors.items():
+        typer.secho(f"  {symbol}: {error}", fg=typer.colors.YELLOW)
+    store.close()
+
+
 def main() -> None:  # pragma: no cover
     app()
 

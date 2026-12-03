@@ -1,0 +1,56 @@
+# Manually maintained events. They take precedence over the Forex Factory feed.
+# Times are local time in the configured timezone (Europe/Berlin).
+# kind: fomc | fomc_presser | ecb | ecb_presser | nfp | us_cpi | ez_cpi | other
+# IMPORTANT: verify dates, times and expectations before relying on them.
+events:
+  - date: 2026-12-04
+    time: "14:30"
+    kind: nfp
+    currency: USD
+    title: US jobs report (November)
+    forecast: "+90k"
+    notes: >-
+      Consensus: payrolls +90k, unemployment rate 4.1 %, wages +3.0 % y/y.
+      Date and time match the Forex Factory feed (checked 2026-12-03).
+    details:
+      - {name: Unemployment Rate, forecast: "4.1%"}
+      - {name: Average Hourly Earnings y/y, forecast: "3.0%"}
+
+  - date: 2026-12-09
+    time: "20:00"
+    kind: fomc
+    currency: USD
+    title: Fed rate decision
+    forecast: "4.00-4.25% (+0.25)"
+    notes: >-
+      Expectation as entered by the owner: +0.25 to 4.00-4.25 %. UNVERIFIED - check
+      CME FedWatch before the meeting.
+
+  - date: 2026-12-09
+    time: "20:30"
+    kind: fomc_presser
+    currency: USD
+    title: Fed press conference
+
+  - date: 2026-12-10
+    time: "14:30"
+    kind: us_cpi
+    currency: USD
+    title: US CPI (November)
+    notes: Release date UNVERIFIED - check the BLS schedule.
+
+  - date: 2026-12-17
+    time: "14:15"
+    kind: ecb
+    currency: EUR
+    title: ECB rate decision
+    forecast: "2.75% deposit rate (+0.25)"
+    notes: >-
+      Expectation as entered by the owner: +0.25 to a 2.75 % deposit rate. UNVERIFIED -
+      check ECB market pricing before the meeting.
+
+  - date: 2026-12-17
+    time: "14:45"
+    kind: ecb_presser
+    currency: EUR
+    title: ECB press conference
