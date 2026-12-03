@@ -249,9 +249,7 @@ class Store:
     def mark_notified(self, key: str) -> bool:
         """Record a notification key. Returns False if it was already sent."""
         with self._tx() as conn:
-            cur = conn.execute(
-                "INSERT OR IGNORE INTO notifications VALUES (?,?)", (key, _now())
-            )
+            cur = conn.execute("INSERT OR IGNORE INTO notifications VALUES (?,?)", (key, _now()))
             return cur.rowcount == 1
 
     def was_notified(self, key: str) -> bool:

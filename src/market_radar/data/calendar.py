@@ -151,7 +151,10 @@ def parse_forex_factory(items: list[dict[str, Any]], cfg: Config) -> list[Event]
         eid = event_id(kind, title, currency, when, cfg.timezone)
         forecast, previous = _clean_value(item.get("forecast")), _clean_value(item.get("previous"))
         detail = EventDetail(
-            name=title, forecast=forecast, previous=previous, actual=_clean_value(item.get("actual"))
+            name=title,
+            forecast=forecast,
+            previous=previous,
+            actual=_clean_value(item.get("actual")),
         )
         existing = grouped.get(eid)
         if existing is None:
