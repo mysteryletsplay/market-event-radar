@@ -125,7 +125,7 @@ def _past_event(cfg: Config, store: Store, event: Event) -> dict[str, Any]:
     """Actual vs. expectation and the market reaction of a past event."""
     outcome = store.get_outcome(event.id) or {}
     reactions = outcome.get("reactions") or []
-    basis = "Kurs 60 Min. vorher → 90 Min. nachher" if reactions else "Tagesveränderung (Schluss)"
+    basis = outcome.get("basis") if reactions else "Tagesveränderung (Schluss)"
     if not reactions:
         kind = event.backtest_kind
         event_day = event.time.astimezone(ZoneInfo("America/New_York")).date()

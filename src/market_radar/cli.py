@@ -166,6 +166,75 @@ def backtest(
     store.close()
 
 
+def _service(cfg: Config):
+    from .ai.scenarios import ScenarioService
+    from .data.store import Store
+    from .notify.service import RadarService
+    from .notify.telegram import TelegramClient
+
+    secrets = load_secrets(cfg.base_dir)
+    store = Store(cfg.db_path)
+    telegram = TelegramClient(secrets.telegram_bot_token, secrets.telegram_chat_id)
+    scenarios = ScenarioService(cfg, store, secrets) if secrets.anthropic_api_key else None
+    return RadarService(cfg, store, telegram, scenarios), telegram, store
+
+
+@app.command("notify-test")
+def notify_test(config: Path | None = ConfigOption) -> None:
+    """Send a test message to the configured Telegram chat."""
+    from . import DISCLAIMER_DE
+    from .notify.telegram import TelegramError
+
+    cfg = _load(config)
+    _, telegram, store = _service(cfg)
+    try:
+        telegram.send(f"✅ <b>Market Event Radar</b>: Testnachricht.\n<i>{DISCLAIMER_DE}</i>")
+    except TelegramError as exc:
+        typer.secho(f"Telegram test failed: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    finally:
+        store.close()
+    typer.echo("test message sent")
+
+
+@app.command()
+def serve(config: Path | None = ConfigOption) -> None:
+    """Run the scheduler and the Telegram bot until stopped (Ctrl+C / SIGTERM)."""
+    from .notify.scheduler import serve as run
+
+    cfg = _load(config)
+    service, telegram, store = _service(cfg)
+    typer.echo(DISCLAIMER_EN)
+    try:
+        run(cfg, service, telegram)
+    finally:
+        store.close()
+
+
+@app.command()
+def health(
+    max_age: int = typer.Option(300, help="Maximum heartbeat age in seconds"),
+    config: Path | None = ConfigOption,
+) -> None:
+    """Exit 0 if `radar serve` wrote a heartbeat recently (for Docker/systemd checks)."""
+    from datetime import UTC, datetime
+
+    from .data.store import Store
+
+    cfg = _load(config)
+    if not cfg.db_path.exists():
+        typer.echo("unhealthy: no database")
+        raise typer.Exit(1)
+    store = Store(cfg.db_path)
+    beat = store.get_meta("heartbeat")
+    store.close()
+    age = (datetime.now(UTC) - datetime.fromisoformat(beat)).total_seconds() if beat else None
+    if age is None or age > max_age:
+        typer.echo(f"unhealthy: last heartbeat {'never' if age is None else f'{age:.0f}s ago'}")
+        raise typer.Exit(1)
+    typer.echo(f"healthy: heartbeat {age:.0f}s ago")
+
+
 def main() -> None:  # pragma: no cover
     app()
 
