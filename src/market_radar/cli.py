@@ -66,6 +66,69 @@ def update(config: Path | None = ConfigOption) -> None:
     typer.echo(f"prices: {len(cfg.instruments) - len(errors)}/{len(cfg.instruments)} ok")
     for symbol, error in errors.items():
         typer.secho(f"  {symbol}: {error}", fg=typer.colors.YELLOW)
+    typer.echo(f"zones: {result['zones']} instruments analysed")
+    store.close()
+
+
+@app.command()
+def zones(
+    symbol: str = typer.Argument(..., help="Instrument, e.g. BTC-EUR, BTC or GDAXI"),
+    intraday: bool = typer.Option(False, help="Also analyse the 1h chart (fetches data)"),
+    refresh: bool = typer.Option(False, help="Fetch fresh daily prices first"),
+    config: Path | None = ConfigOption,
+) -> None:
+    """Print Elliott/Fibonacci zones of one instrument as text."""
+    from .analysis.zones import analyze_instrument, format_report
+    from .data import prices as px
+    from .data.store import Store
+
+    cfg = _load(config)
+    try:
+        inst = cfg.instrument(symbol)
+    except KeyError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    store = Store(cfg.db_path)
+    daily = store.load_prices(inst.symbol, "1d")
+    if refresh or daily.empty:
+        daily = px.load_instrument(cfg, inst, "1d")
+        store.save_prices(inst.symbol, "1d", daily)
+        for extra in {cfg.fx_symbol, cfg.btc_symbol} - {inst.symbol}:
+            if store.load_prices(extra, "1d").empty or refresh:
+                store.save_prices(extra, "1d", px.load_instrument(cfg, cfg.instrument(extra)))
+    hourly = px.load_instrument(cfg, inst, "1h", range_="60d") if intraday else None
+    report = analyze_instrument(
+        cfg,
+        inst,
+        daily,
+        fx=store.load_prices(cfg.fx_symbol, "1d"),
+        btc=store.load_prices(cfg.btc_symbol, "1d"),
+        intraday=hourly,
+    )
+    typer.echo(format_report(report))
+    store.close()
+
+
+@app.command()
+def backtest(
+    event: str = typer.Option(..., "--event", "-e", help="fomc | ecb | nfp | us_cpi | ez_cpi"),
+    force: bool = typer.Option(False, help="Ignore the cached result of today"),
+    config: Path | None = ConfigOption,
+) -> None:
+    """Historical reaction of all instruments on past event days."""
+    from .analysis.backtest import format_backtest, run_backtest
+    from .data.store import Store
+
+    cfg = _load(config)
+    store = Store(cfg.db_path)
+    try:
+        result = run_backtest(cfg, store, event.lower().replace("-", "_"), force=force)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    if not any(row.n for row in result.rows):
+        typer.secho("No price data yet - run `radar update` first.", fg=typer.colors.YELLOW)
+    typer.echo(format_backtest(result))
     store.close()
 
 

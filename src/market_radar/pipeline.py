@@ -41,7 +41,46 @@ def update_events(cfg: Config, store: Store, fetch=None) -> list[cal.SourceStatu
     return statuses
 
 
+def compute_zones(cfg: Config, store: Store, symbols: list[str] | None = None) -> dict:
+    """Recompute the zone report of every tradable instrument from stored prices.
+
+    The report is stored per bar date, so re-running on the same day overwrites
+    it and the previous day's zones stay available for the change markers.
+    """
+    from .analysis.zones import ZoneReport, analyze_instrument
+
+    fx = store.load_prices(cfg.fx_symbol, "1d")
+    btc = store.load_prices(cfg.btc_symbol, "1d")
+    reports: dict[str, ZoneReport] = {}
+    for inst in cfg.tradables:
+        if symbols and inst.symbol not in symbols:
+            continue
+        daily = store.load_prices(inst.symbol, "1d")
+        try:
+            day = daily.index[-1].date().isoformat() if not daily.empty else ""
+            previous = store.get_zones_before(inst.symbol, day) if day else None
+            report = analyze_instrument(cfg, inst, daily, fx=fx, btc=btc, previous=previous)
+            store.save_zones(inst.symbol, report.date, report.model_dump(mode="json"))
+            reports[inst.symbol] = report
+        except Exception as exc:  # keep going with the other instruments
+            log.error("zones %s failed: %s", inst.symbol, exc)
+    return reports
+
+
+def load_zone_reports(cfg: Config, store: Store) -> dict:
+    """Latest stored zone report per instrument."""
+    from .analysis.zones import ZoneReport
+
+    out = {}
+    for inst in cfg.tradables:
+        payload = store.get_zones(inst.symbol)
+        if payload:
+            out[inst.symbol] = ZoneReport.model_validate(payload)
+    return out
+
+
 def update_data(cfg: Config, store: Store) -> dict:
     errors = update_prices(cfg, store)
     statuses = update_events(cfg, store)
-    return {"price_errors": errors, "calendar": statuses}
+    reports = compute_zones(cfg, store)
+    return {"price_errors": errors, "calendar": statuses, "zones": len(reports)}
