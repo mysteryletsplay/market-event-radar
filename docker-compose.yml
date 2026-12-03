@@ -1,0 +1,29 @@
+# Usage:
+#   cp .env.example .env    # fill in your keys; .env is never committed
+#   docker compose up -d --build
+#   docker compose logs -f radar
+# The dashboard is written to ./site/index.html. Uncomment "web" to serve it locally.
+services:
+  radar:
+    build: .
+    image: market-event-radar:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./data:/app/data
+      - ./site:/app/site
+      - ./config.yaml:/app/config.yaml:ro
+      - ./events.yaml:/app/events.yaml:ro
+      - ./event_history.yaml:/app/event_history.yaml:ro
+
+  # Optional: serve the static dashboard on http://localhost:8080 (local network only).
+  # Do not expose it to the internet without authentication.
+  # web:
+  #   image: nginx:alpine
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:8080:80"
+  #   volumes:
+  #     - ./site:/usr/share/nginx/html:ro

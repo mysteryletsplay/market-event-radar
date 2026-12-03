@@ -1,0 +1,38 @@
+# systemd unit for running market-event-radar without Docker.
+#
+#   sudo useradd --system --create-home --home-dir /opt/market-event-radar radar
+#   sudo -u radar git clone <your repo url> /opt/market-event-radar/app
+#   cd /opt/market-event-radar/app
+#   sudo -u radar python3 -m venv .venv && sudo -u radar .venv/bin/pip install .
+#   sudo -u radar cp .env.example .env && sudo chmod 600 .env   # then fill in the keys
+#   sudo cp deploy/market-event-radar.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now market-event-radar
+#   journalctl -u market-event-radar -f
+#
+# Health: /opt/market-event-radar/app/.venv/bin/radar health   (exit code 0 = healthy)
+
+[Unit]
+Description=market-event-radar (scheduler + Telegram bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/market-event-radar/app
+# Secrets come from .env in the working directory (read by the app, chmod 600).
+Environment=TZ=Europe/Berlin
+ExecStart=/opt/market-event-radar/app/.venv/bin/radar serve
+Restart=on-failure
+RestartSec=30
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/market-event-radar/app/data /opt/market-event-radar/app/site
+
+[Install]
+WantedBy=multi-user.target
