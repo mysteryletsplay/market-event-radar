@@ -1,0 +1,96 @@
+# market-event-radar configuration. Secrets live in .env, never here.
+timezone: Europe/Berlin
+database: data/radar.db
+site_dir: site
+events_file: events.yaml
+# Base currency for the crypto views ("EUR" or "USD"); the other one is shown as well.
+base_currency: EUR
+
+# Defaults per instrument kind; every key can be overridden per instrument.
+defaults:
+  index:
+    zigzag_daily_pct: 6        # ZigZag threshold on REAL prices, daily chart
+    zigzag_weekly_pct: 12      # weekly chart
+    zone_tolerance_pct: 1.0    # levels closer than this merge into one zone
+    history: 10y
+  etf:
+    zigzag_daily_pct: 6
+    zigzag_weekly_pct: 12
+    zone_tolerance_pct: 1.0
+    history: 10y
+  fx:
+    zigzag_daily_pct: 3
+    zigzag_weekly_pct: 6
+    zone_tolerance_pct: 0.5
+    history: 10y
+  vol:
+    history: 10y
+  crypto:
+    zigzag_daily_pct: 20
+    zigzag_weekly_pct: 30
+    zone_tolerance_pct: 2.5
+    history: max
+
+instruments:
+  - {symbol: "^GDAXI", name: DAX, kind: index, region: eu}
+  - {symbol: "^GSPC", name: "S&P 500", kind: index, region: us}
+  - {symbol: "^NDX", name: "Nasdaq 100", kind: index, region: us}
+  - {symbol: "^STOXX50E", name: "Euro Stoxx 50", kind: index, region: eu}
+  - {symbol: URTH, name: "MSCI World (URTH)", kind: etf, region: us}
+  - {symbol: "^VIX", name: VIX, kind: vol, region: us}
+  - {symbol: "EURUSD=X", name: EUR/USD, kind: fx, region: fx}
+  - {symbol: BTC-EUR, name: Bitcoin, kind: crypto}
+  - {symbol: ETH-EUR, name: Ethereum, kind: crypto}
+  - {symbol: SOL-EUR, name: Solana, kind: crypto}
+  - {symbol: XRP-EUR, name: XRP, kind: crypto}
+  - {symbol: ADA-EUR, name: Cardano, kind: crypto}
+  - {symbol: HBAR-EUR, name: Hedera, kind: crypto}
+  - {symbol: XLM-EUR, name: Stellar, kind: crypto}
+  - {symbol: XMR-EUR, name: Monero, kind: crypto}
+  # No EUR pair on Yahoo: load the USD pair and divide by EURUSD=X.
+  - {symbol: SUI-EUR, name: Sui, kind: crypto, source_symbol: SUI20947-USD, divide_by: "EURUSD=X"}
+
+vix_symbol: "^VIX"
+fx_symbol: "EURUSD=X"      # used to convert EUR <-> USD
+btc_symbol: BTC-EUR        # reference for altcoin correlation
+
+# Optional holdings (units) per symbol; used for "position value at each zone".
+positions: {}
+#  BTC-EUR: 0.05
+#  ETH-EUR: 1.2
+
+# Manual zones, merged into the computed ones (also used for alerts).
+manual_zones: []
+#  - {symbol: BTC-EUR, low: 48000, high: 50000, side: buy, note: "my level"}
+
+calendar:
+  forex_factory_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json
+  currencies: [USD, EUR]
+  impacts: [High]
+
+backtest:
+  lookback_years: 2
+
+ai:
+  enabled: true
+  model: claude-opus-5-5
+  max_tokens: 16000
+  use_web_search: true
+  daily_cost_limit_usd: 1.00
+  # Rough prices per million tokens, used only for the daily cost limit.
+  price_input_per_mtok: 4.0
+  price_output_per_mtok: 20.0
+  probability_tolerance: 3     # scenario probabilities must sum to 100 +/- this
+  max_retries: 2
+
+notify:
+  reminder_minutes_before: 60
+  followup_minutes_after: 90
+  morning_brief: "07:30"
+  zone_alerts: true
+  zone_check_minutes: 15
+  near_zone_pct: 3.0           # "close to a zone" in the morning brief
+
+schedule:
+  update_minutes: 30           # refresh prices/calendar and rebuild the dashboard
+  daily_recalc: "23:30"        # recompute zones after the daily close
