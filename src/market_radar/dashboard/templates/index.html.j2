@@ -64,7 +64,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
 .legend i { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
 .cols { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
-.pair { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.pair { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit, minmax(620px, 1fr)); }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .price { font-size: 22px; font-weight: 650; }
 details { margin-top: 8px; } summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
@@ -250,7 +250,7 @@ footer { color: var(--ink-2); font-size: 13px; margin-top: 40px; }
     {{ c.summary }} <span class="badge">Score {{ c.score }} · {{ c.quality }}{{ ' · log' if c.log_scale }}</span><br>
     <span class="muted">Invalidierung {{ c.invalidation | num }} – {{ c.invalidation_note }}.
     {% if c.targets %}Ziele: {% for t in c.targets %}{{ t.name }} = {{ t.price | num }}{{ ' (erreicht)' if t.reached }}{{ '; ' if not loop.last }}{% endfor %}.{% endif %}
-    {% if c.time_windows %}Zeitmarken: {% for w in c.time_windows %}{{ w.ratio | num(3) }}× → {{ w.date }}{{ ', ' if not loop.last }}{% endfor %} ({{ c.time_windows[0].reference }}).{% endif %}</span></p>
+    {% if c.time_windows %} Zeitmarken: {% for w in c.time_windows %}{{ w.ratio | num(3) }}× → {{ w.date }}{{ ', ' if not loop.last }}{% endfor %} ({{ c.time_windows[0].reference }}).{% endif %}</span></p>
   {% else %}<p class="small muted">Keine regelkonforme Zählung.</p>{% endfor %}
 </details>
 {% endfor %}
