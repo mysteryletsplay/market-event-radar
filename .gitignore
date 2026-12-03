@@ -1,8 +1,8 @@
 .env
 .env.*
 !.env.example
-data/
-site/
+/data/
+/site/
 *.db
 *.db-journal
 *.sqlite
